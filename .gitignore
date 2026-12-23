@@ -1,0 +1,6 @@
+.ws/
+build/
+install/
+log/
+__pycache__/
+.pytest_cache/

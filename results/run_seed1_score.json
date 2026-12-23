@@ -1,0 +1,15 @@
+{
+ "finished": true,
+ "goals": 33,
+ "abandoned_goals": 1,
+ "seconds": 279.4,
+ "distance_m": 90.0,
+ "floor_area_m2": 97.7,
+ "coverage_percent": 92.9,
+ "wall_error_mean_cm": 4.4,
+ "wall_error_95_percent_cm": 11.2,
+ "position_error_mean_cm": 5.8,
+ "position_error_max_cm": 19.9,
+ "odometry_error_final_cm": 364.4,
+ "final_distance_from_start_m": 0.19
+}

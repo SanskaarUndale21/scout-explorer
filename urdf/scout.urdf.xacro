@@ -1,0 +1,82 @@
+<?xml version="1.0"?>
+<robot name="scout" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- Two driven wheels, one ball caster, a 360 degree laser scanner -->
+  <xacro:property name="L" value="0.30"/> <xacro:property name="W" value="0.24"/> <xacro:property name="H" value="0.08"/>
+  <xacro:property name="R" value="0.05"/> <xacro:property name="T" value="0.03"/> <xacro:property name="TRACK" value="0.27"/>
+  <xacro:property name="CLEAR" value="0.03"/>
+
+  <material name="blue"><color rgba="0.2 0.4 0.7 1"/></material>
+  <material name="black"><color rgba="0.1 0.1 0.1 1"/></material>
+
+  <link name="base_footprint"/>
+  <joint name="base_joint" type="fixed"><parent link="base_footprint"/><child link="base_link"/><origin xyz="0 0 ${CLEAR + H/2}"/></joint>
+  <link name="base_link">
+    <visual><geometry><box size="${L} ${W} ${H}"/></geometry><material name="blue"/></visual>
+    <collision><geometry><box size="${L} ${W} ${H}"/></geometry></collision>
+    <inertial><mass value="3.0"/><inertia ixx="${3*(W*W+H*H)/12}" iyy="${3*(L*L+H*H)/12}" izz="${3*(L*L+W*W)/12}" ixy="0" ixz="0" iyz="0"/></inertial>
+  </link>
+
+  <xacro:macro name="wheel" params="side s">
+    <link name="${side}_wheel">
+      <visual><geometry><cylinder radius="${R}" length="${T}"/></geometry><material name="black"/></visual>
+      <!-- A sphere touches the floor at one point. A cylinder rests on a random edge, which changes the
+           effective distance between the wheels by up to 11 percent and ruins the odometry. -->
+      <collision><geometry><sphere radius="${R}"/></geometry></collision>
+      <inertial><mass value="0.2"/><inertia ixx="${0.2*(3*R*R+T*T)/12}" iyy="${0.2*(3*R*R+T*T)/12}" izz="${0.2*R*R/2}" ixy="0" ixz="0" iyz="0"/></inertial>
+    </link>
+    <joint name="${side}_wheel_joint" type="continuous">
+      <parent link="base_link"/><child link="${side}_wheel"/>
+      <origin xyz="0 ${s*TRACK/2} ${R - CLEAR - H/2}" rpy="${-pi/2} 0 0"/><axis xyz="0 0 1"/>
+    </joint>
+    <gazebo reference="${side}_wheel"><mu1>1.0</mu1><mu2>1.0</mu2><kp>1e6</kp><kd>10</kd><material>Gazebo/DarkGrey</material></gazebo>
+  </xacro:macro>
+  <xacro:wheel side="left" s="1"/> <xacro:wheel side="right" s="-1"/>
+
+  <xacro:macro name="caster" params="name x">
+    <link name="${name}">
+      <visual><geometry><sphere radius="${CLEAR/2}"/></geometry><material name="black"/></visual>
+      <collision><geometry><sphere radius="${CLEAR/2}"/></geometry></collision>
+      <inertial><mass value="0.05"/><inertia ixx="1e-5" iyy="1e-5" izz="1e-5" ixy="0" ixz="0" iyz="0"/></inertial>
+    </link>
+    <joint name="${name}_joint" type="fixed"><parent link="base_link"/><child link="${name}"/><origin xyz="${x} 0 ${-H/2 - CLEAR/2}"/></joint>
+    <gazebo reference="${name}"><mu1>0.01</mu1><mu2>0.01</mu2></gazebo>
+  </xacro:macro>
+  <xacro:caster name="front_caster" x="0.12"/> <xacro:caster name="rear_caster" x="-0.12"/>
+
+  <link name="laser">
+    <visual><geometry><cylinder radius="0.035" length="0.04"/></geometry><material name="black"/></visual>
+    <inertial><mass value="0.1"/><inertia ixx="1e-4" iyy="1e-4" izz="1e-4" ixy="0" ixz="0" iyz="0"/></inertial>
+  </link>
+  <joint name="laser_joint" type="fixed"><parent link="base_link"/><child link="laser"/><origin xyz="0 0 ${H/2 + 0.06}"/></joint>
+
+  <gazebo reference="base_link"><material>Gazebo/Blue</material></gazebo>
+  <gazebo reference="laser">
+    <sensor name="laser" type="ray">
+      <update_rate>8</update_rate><always_on>true</always_on><visualize>false</visualize>
+      <ray>
+        <scan><horizontal><samples>360</samples><min_angle>${-pi}</min_angle><max_angle>${pi - 2*pi/360}</max_angle></horizontal></scan>
+        <range><min>0.12</min><max>6.0</max><resolution>0.01</resolution></range>
+        <noise><type>gaussian</type><mean>0</mean><stddev>0.01</stddev></noise>
+      </ray>
+      <plugin name="laser_plugin" filename="libgazebo_ros_ray_sensor.so">
+        <ros><remapping>~/out:=scan</remapping></ros><output_type>sensor_msgs/LaserScan</output_type><frame_name>laser</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+  <gazebo>
+    <!-- odometry is counted from wheel rotation, so it drifts like a real robot's -->
+    <plugin name="drive" filename="libgazebo_ros_diff_drive.so">
+      <update_rate>30</update_rate>
+      <left_joint>left_wheel_joint</left_joint><right_joint>right_wheel_joint</right_joint>
+      <!-- 3 percent wrong on purpose: no real robot is measured perfectly -->
+      <wheel_separation>${1.03*TRACK}</wheel_separation><wheel_diameter>${2*R}</wheel_diameter>
+      <max_wheel_torque>5</max_wheel_torque><max_wheel_acceleration>2.0</max_wheel_acceleration>
+      <publish_odom>true</publish_odom><publish_odom_tf>true</publish_odom_tf><publish_wheel_tf>true</publish_wheel_tf>
+      <odometry_source>0</odometry_source><odometry_frame>odom</odometry_frame><robot_base_frame>base_footprint</robot_base_frame>
+    </plugin>
+    <!-- the true pose, used only for scoring; the robot never sees it -->
+    <plugin name="truth" filename="libgazebo_ros_p3d.so">
+      <ros><remapping>odom:=ground_truth</remapping></ros><body_name>base_footprint</body_name><frame_name>world</frame_name><update_rate>10</update_rate>
+    </plugin>
+  </gazebo>
+</robot>

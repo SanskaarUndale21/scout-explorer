@@ -1,0 +1,28 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  algorithm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.10"
+      - run: pip install numpy pytest
+      - name: Frontier algorithm, including a full exploration of the floor plan
+        run: pytest -q test
+  build:
+    runs-on: ubuntu-latest
+    container: ros:humble-ros-base
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: src/scout
+      - name: Build the ROS 2 package
+        run: |
+          apt-get update && apt-get install -y ros-humble-xacro ros-humble-nav2-msgs liburdfdom-tools
+          . /opt/ros/humble/setup.sh
+          colcon build --packages-select scout
+          . install/setup.sh
+          xacro src/scout/urdf/scout.urdf.xacro > /tmp/scout.urdf && check_urdf /tmp/scout.urdf
+          python3 -c "import scout.explorer_node, scout.recorder_node"
